@@ -11,8 +11,11 @@ option(VAPOR_SANITIZERS "Compilar con AddressSanitizer y UBSan (solo Debug, GCC/
 
 # Dependencias (las instala vcpkg a partir de vcpkg.json)
 find_package(spdlog CONFIG REQUIRED)
-# Descomenta cada línea cuando empieces a usar esa librería (S1-S3):
-# find_package(Boost CONFIG REQUIRED COMPONENTS asio beast json mysql)   # Boost::beast, Boost::json, Boost::mysql
+find_package(Threads REQUIRED)
+# Boost::boost = librerías solo de cabeceras (Asio, Beast); Boost::json se compila aparte.
+find_package(Boost 1.83 CONFIG REQUIRED COMPONENTS json)
+# Descomenta cada línea cuando empieces a usar esa librería (S2-S3):
+# Boost.MySQL: añadir "mysql" a COMPONENTS de la línea anterior (Boost::mysql)
 # find_package(OpenSSL REQUIRED)                                         # OpenSSL::SSL, OpenSSL::Crypto
 # find_package(unofficial-sodium CONFIG REQUIRED)                        # unofficial-sodium::sodium
 # find_package(jwt-cpp CONFIG REQUIRED)                                  # jwt-cpp::jwt-cpp
@@ -20,7 +23,8 @@ find_package(spdlog CONFIG REQUIRED)
 # Avisos y sanitizers
 add_library(vapor_warnings INTERFACE)
 if(MSVC)
-    target_compile_options(vapor_warnings INTERFACE /W4 /permissive- /utf-8)
+    # /bigobj: Beast genera más secciones de las que MSVC permite por defecto
+    target_compile_options(vapor_warnings INTERFACE /W4 /permissive- /utf-8 /bigobj)
 else()
     target_compile_options(vapor_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
     if(VAPOR_SANITIZERS AND CMAKE_BUILD_TYPE STREQUAL "Debug")
@@ -36,10 +40,17 @@ list(FILTER VAPOR_SOURCES EXCLUDE REGEX ".*/src/main\\.cpp$")
 add_library(vapor_lib STATIC ${VAPOR_SOURCES})
 target_include_directories(vapor_lib PUBLIC src)
 target_compile_definitions(vapor_lib PUBLIC VAPOR_VERSION="${PROJECT_VERSION}")
+if(WIN32)
+    # Asio necesita saber la versión mínima de Windows (0x0A00 = Windows 10)
+    target_compile_definitions(vapor_lib PUBLIC _WIN32_WINNT=0x0A00)
+endif()
 target_link_libraries(vapor_lib
     PUBLIC
         spdlog::spdlog
-        # Boost::beast Boost::json Boost::mysql OpenSSL::SSL OpenSSL::Crypto
+        Boost::boost
+        Boost::json
+        Threads::Threads
+        # Boost::mysql OpenSSL::SSL OpenSSL::Crypto
         # unofficial-sodium::sodium jwt-cpp::jwt-cpp
     PRIVATE
         vapor_warnings)
